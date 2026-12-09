@@ -283,6 +283,8 @@ const Ministries = () => {
             The ministries of {currentOrganization?.name ?? "this branch"}. This is the list the
             Ministry dropdown on Users &amp; Roles and the finance forms use. A care type gives the
             ministry&rsquo;s team its My Ministry workspace (Children Ministry keeps its own module).
+            The team is every login whose Ministry is set to it on Users &amp; Roles, plus anyone
+            serving in it (People &rsaquo; person &rsaquo; Serving). They see it after they reload the page.
           </p>
           <Button
             className="w-full sm:w-auto"
