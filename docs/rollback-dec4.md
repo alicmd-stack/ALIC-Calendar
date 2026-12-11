@@ -121,3 +121,17 @@ Their down files are in `docs/rollback-dec4/`. They were generated from a produc
 **To stop texts right now**, without touching the database, use section 1: `supabase secrets unset TWILIO_FROM_NUMBER`.
 
 **Web app:** revert the release/dec5 merge, or use Vercel Instant Rollback to the `626cad0` deployment.
+
+---
+
+## 11 Dec 2026: the kiosk asks for the consent form
+
+**What shipped:** on `/kiosk`, a child with no current consent form stops the check-in. The parent signs the form on the kiosk (the desk's own form, with no "Not now"). Only then does the check-in run and the labels print. This covers both phone-number and QR-pass check-ins.
+
+**Migration** `20260322443400_the_kiosk_records_consent`: `church.sign_kids_consent` accepts a signature from the kiosk account (`app_metadata.account_type = 'kiosk'`) in its own branch only. The witness is recorded as the kiosk account, with the name "Self check-in kiosk (no volunteer present)". Nothing else in the function changed.
+
+| Feature | Down file | Effect |
+|---|---|---|
+| Kiosk records consent | `20260322443400_the_kiosk_records_consent.down.sql` | `sign_kids_consent` goes back exactly to the 11 Dec production definition. The kiosk can show the form but can no longer save it, so revert the web app first. Signatures already made at the kiosk are kept. |
+
+**Web app:** revert the PR merge, or use Vercel Instant Rollback to the `9ea8ed5` deployment. The desk (`/checkin`) is unaffected either way.

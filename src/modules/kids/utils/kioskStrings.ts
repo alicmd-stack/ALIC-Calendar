@@ -86,6 +86,10 @@ export const kioskStrings = {
   noClassroom:
     "No classroom is open for your children yet. Please see a Kids Ministry volunteer.",
 
+  /** The consent form was closed without signing. Nothing was checked in. */
+  consentNeeded:
+    "We need the Parent / Guardian Consent form before your children can go to a classroom. Please fill it in to check in, or see a Kids Ministry volunteer.",
+
   /**
    * Offline. A self-service device that cannot reach the database has nothing
    * useful left to offer, and it cannot ask a parent to fill in a paper sheet
