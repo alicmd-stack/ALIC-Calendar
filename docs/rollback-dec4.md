@@ -135,3 +135,28 @@ Their down files are in `docs/rollback-dec4/`. They were generated from a produc
 | Kiosk records consent | `20260322443400_the_kiosk_records_consent.down.sql` | `sign_kids_consent` goes back exactly to the 11 Dec production definition. The kiosk can show the form but can no longer save it, so revert the web app first. Signatures already made at the kiosk are kept. |
 
 **Web app:** revert the PR merge, or use Vercel Instant Rollback to the `9ea8ed5` deployment. The desk (`/checkin`) is unaffected either way.
+
+---
+
+## 11 Dec 2026: Children Ministry Messages by text, and to a specific family
+
+**What shipped:** on Children Ministry › Messages, "Send by" is now Email / Text / Both, and "To" can be specific parents or families (search by name or phone). The screen shows separate counts for email, textable mobiles and opt-outs. A confirm dialog gives the exact number of emails and texts. Every send is logged with sender, channel, recipients and time.
+
+**How texts are sent:**
+- Only to adults that `church.sms_can_text()` allows: a 10-digit mobile, no STOP reply, no office withdrawal.
+- One text per number.
+- The text reads "ALIC Children Ministry: <message>", then "Reply STOP to opt out." The database adds both.
+- Texts go through the existing Twilio sender (`send-kids-notification`, unchanged).
+
+**Migration** `20260322443500_kids_messages_by_text`, additive only:
+- New columns on `church.kids_family_messages`: `channel`, `texts`, `sms_body`, `to_people`, `to_households`. `family` may now be `'specific'`.
+- New functions: `kids_message_targets` (internal, no grant), `kids_message_reach`, `kids_message_find`, `kids_message_preview`, `kids_send_message`, `kids_messages_log`, `kids_message_sms_body`, `kids_message_check_selection`.
+- The existing email functions are unchanged. "Send me a test email" still uses `kids_send_family_message`.
+
+| Feature | Down file | Effect |
+|---|---|---|
+| Messages by text / to a family | `20260322443500_kids_messages_by_text.down.sql` | Drops the new functions. Keeps the new columns, because they hold the record of texts already sent. The family check goes back to the five codes as `NOT VALID`. Revert the web app first: the old screen does not call these functions. |
+
+**To stop texts right now** (all Children Ministry and budget texts): section 1, `supabase secrets unset TWILIO_FROM_NUMBER`. To cancel texts from this screen that are still queued, use the commented `UPDATE` in the down file.
+
+**Web app:** revert the PR merge, or use Vercel Instant Rollback to the `581c98f` deployment.
