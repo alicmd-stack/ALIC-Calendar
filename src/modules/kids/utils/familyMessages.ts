@@ -120,3 +120,79 @@ export function refusalMessage(raw: string): string {
 
 export const plural = (n: number, one: string, many: string) =>
   `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+// ---- By text, and to a specific family (20260322443500) -------------------
+
+export type MessageChannel = "email" | "sms" | "both";
+
+export const CHANNELS: { key: MessageChannel; label: string }[] = [
+  { key: "email", label: "Email" },
+  { key: "sms", label: "Text" },
+  { key: "both", label: "Both" },
+];
+
+export const byEmail = (c: MessageChannel) => c !== "sms";
+export const byText = (c: MessageChannel) => c !== "email";
+
+/** One row of church.kids_message_reach. */
+export interface ReachRow {
+  family: FamilyFilter;
+  families: number;
+  /** Distinct email addresses of parents who take email. */
+  emails: number;
+  /** Distinct mobile numbers that may be texted. */
+  texts: number;
+  /** Parents with a mobile who replied STOP or were turned off by the office. */
+  opted_out: number;
+}
+
+/** One row of church.kids_message_find. */
+export interface FoundRecipient {
+  kind: "household" | "person";
+  id: string;
+  name: string;
+  household_id: string | null;
+  household_name: string | null;
+  phone_last4: string | null;
+  has_email: boolean;
+  can_text: boolean;
+  opted_out: boolean;
+  /** First names of the household's children. */
+  children: string | null;
+}
+
+/** church.kids_message_preview: exactly what a send would queue. */
+export interface MessagePreview {
+  families: number;
+  emails: number;
+  texts: number;
+  opted_out: number;
+  /** Adults the chosen channel cannot reach at all. */
+  no_way: number;
+}
+
+/** One row of church.kids_messages_log. */
+export interface MessageLogRow extends Omit<SentMessage, "family"> {
+  channel: MessageChannel;
+  sms_body: string | null;
+  family: FamilyFilter | "specific";
+  to_names: string | null;
+  texts: number;
+}
+
+const MORE_REFUSALS: Record<string, string> = {
+  invalid_sms: "Write a text of up to 480 characters.",
+  invalid_channel: "Choose how to send it: Email, Text or Both.",
+  nobody_chosen: "Choose at least one parent or family.",
+  too_many_chosen: "Choose up to 200 parents or families, or send to a group instead.",
+  invalid_selection: "Choose families or specific people, not both.",
+};
+Object.assign(REFUSALS, MORE_REFUSALS);
+
+/** How many to write to, in words: "3 emails and 2 texts". */
+export function countsInWords(emails: number, texts: number, channel: MessageChannel): string {
+  const parts: string[] = [];
+  if (byEmail(channel)) parts.push(plural(emails, "email", "emails"));
+  if (byText(channel)) parts.push(plural(texts, "text", "texts"));
+  return parts.join(" and ");
+}
