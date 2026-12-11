@@ -39,6 +39,37 @@ vi.mock("../services/labelPrintService", () => ({
   renderQrSvg: () => Promise.resolve("<svg/>"),
 }));
 vi.mock("@/shared/constants/branding", () => ({ getLogoSrc: () => "/logo.png" }));
+
+// The consent gate (11 Dec 2026). Default: screening finds nothing to sign,
+// which is today's flow; the consent tests below set it per case.
+const screenChildren = vi.fn();
+vi.mock("../services/consentService", () => ({
+  consentService: { screenChildren: (...a: unknown[]) => screenChildren(...a) },
+}));
+vi.mock("@/shared/contexts/OrganizationContext", () => ({
+  useOrganization: () => ({ currentOrganization: { id: "org-1" } }),
+}));
+// The desk's sheet is stood in for: what it asks is its own; what the kiosk
+// does with "signed" or "closed" is what these check.
+vi.mock("../components/ConsentSheet", () => ({
+  ConsentSheet: (p: {
+    open: boolean;
+    screened: { child_name: string }[];
+    requireSignature?: boolean;
+    canGrantException?: boolean;
+    onResolved: (o: "signed" | "set_aside") => void;
+    onOpenChange: (v: boolean) => void;
+  }) =>
+    p.open ? (
+      <div role="dialog" aria-label="Parent / Guardian Consent">
+        <p>Form for: {p.screened.map((c) => c.child_name).join(", ")}</p>
+        <p>required: {String(!!p.requireSignature)}</p>
+        <p>exception: {String(!!p.canGrantException)}</p>
+        <button onClick={() => p.onResolved("signed")}>Agree and continue</button>
+        <button onClick={() => p.onOpenChange(false)}>Close the form</button>
+      </div>
+    ) : null,
+}));
 vi.mock("../components/QrScannerView", () => ({
   QrScannerView: ({ onScan, active }: { onScan: (t: string) => void; active?: boolean }) =>
     active ? <button onClick={() => onScan((globalThis as { __scan?: string }).__scan ?? TOKEN)}>fake camera</button> : null,
@@ -60,6 +91,7 @@ const accepted = (id: string, name: string) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  screenChildren.mockResolvedValue([]);
   delete (globalThis as { __scan?: string }).__scan;
   bootstrap.mockResolvedValue({
     kids_session_id: SESSION, session_label: "Second Service", session_date: "2026-12-13", status: "open",
@@ -107,7 +139,7 @@ describe("the kiosk and the pass", () => {
     expect(kioskCheckIn).toHaveBeenCalledWith(expect.objectContaining({ childIds: ["a", "b"] }));
   }, 12_000);
 
-  it.each(["pickup_restriction", "consent_required", "allergy_confirm", "needs_grade", "room_full", "check_in_held"])(
+  it.each(["pickup_restriction", "allergy_confirm", "needs_grade", "room_full", "check_in_held"])(
     "%s: the stop screen, and nothing is checked in or printed",
     async (reason) => {
       kioskScan.mockResolvedValue([row("a", "Hana Bekele", { stop_reason: reason, allergy_label: "PEANUT" })]);
@@ -145,5 +177,62 @@ describe("the kiosk and the pass", () => {
     await scan();
     expect(await screen.findByText(/replaced or cancelled/)).toBeInTheDocument();
     expect(printLabels).not.toHaveBeenCalled();
+  });
+
+  // ---- consent at the kiosk (11 Dec 2026) --------------------------------
+  const unsigned = (id: string, name: string) => ({
+    child_person_id: id, child_name: name, household_id: "h1", state: "expired",
+    allow: false, refusal_code: "consent_required", enforcing: true, excepted: false,
+    resign_due_by: null, policy_mode: "block", enforce_from: "2026-12-06", notice_text: null,
+  });
+
+  it("consent_required on a pre-checked pass: the form first, nothing printed until it is signed", async () => {
+    kioskScan.mockResolvedValue([row("a", "Hana Bekele", { pre_checked: true, stop_reason: "consent_required", consent_state: "expired" })]);
+    screenChildren.mockResolvedValueOnce([unsigned("a", "Hana Bekele")]).mockResolvedValue([]);
+    kioskCheckIn.mockResolvedValue([accepted("a", "Hana Bekele")]);
+    await scan();
+    expect(await screen.findByRole("dialog", { name: "Parent / Guardian Consent" })).toHaveTextContent("Form for: Hana Bekele");
+    expect(screen.getByText("required: true")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing has been printed yet.")).toBeNull();
+    expect(kioskCheckIn).not.toHaveBeenCalled();
+    expect(printLabels).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Agree and continue" }));
+    await waitFor(() => expect(printLabels).toHaveBeenCalledTimes(1));
+    expect(kioskCheckIn).toHaveBeenCalledWith(expect.objectContaining({ token: TOKEN, childIds: ["a"] }));
+  });
+
+  it("consent_required on a countdown pass: the form opens when the countdown ends", async () => {
+    kioskScan.mockResolvedValue([row("a", "Hana Bekele", { stop_reason: "consent_required" }), row("b", "Abel Bekele")]);
+    screenChildren.mockResolvedValueOnce([unsigned("a", "Hana Bekele")]).mockResolvedValue([]);
+    kioskCheckIn.mockResolvedValue([accepted("a", "Hana Bekele"), accepted("b", "Abel Bekele")]);
+    await scan();
+    expect(await screen.findByTestId("countdown")).toBeInTheDocument();
+    await screen.findByRole("dialog", { name: "Parent / Guardian Consent" }, { timeout: 8000 });
+    expect(kioskCheckIn).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Agree and continue" }));
+    await waitFor(() => expect(printLabels).toHaveBeenCalledTimes(1));
+    expect(kioskCheckIn).toHaveBeenCalledWith(expect.objectContaining({ childIds: ["a", "b"] }));
+  }, 12_000);
+
+  it("closing the form on a pass checks nobody in and prints nothing", async () => {
+    kioskScan.mockResolvedValue([row("a", "Hana Bekele", { pre_checked: true, stop_reason: "consent_required" })]);
+    screenChildren.mockResolvedValue([unsigned("a", "Hana Bekele")]);
+    await scan();
+    await screen.findByRole("dialog", { name: "Parent / Guardian Consent" });
+    fireEvent.click(screen.getByRole("button", { name: "Close the form" }));
+    // On screen, and in the live region for a screen reader.
+    expect((await screen.findAllByText(/need the Parent \/ Guardian Consent form/)).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Check in with phone number" })).toBeInTheDocument();
+    expect(kioskCheckIn).not.toHaveBeenCalled();
+    expect(printLabels).not.toHaveBeenCalled();
+  });
+
+  it("a pass family whose form is current goes straight through, no form", async () => {
+    kioskScan.mockResolvedValue([row("a", "Hana Bekele", { pre_checked: true })]);
+    kioskCheckIn.mockResolvedValue([accepted("a", "Hana Bekele")]);
+    await scan();
+    await waitFor(() => expect(printLabels).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog", { name: "Parent / Guardian Consent" })).toBeNull();
   });
 });

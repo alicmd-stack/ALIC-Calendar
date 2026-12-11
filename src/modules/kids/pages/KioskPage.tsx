@@ -71,7 +71,7 @@
  * and result states are announced through a live region for a screen reader.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppBusy } from "@/shared/hooks/useBuildWatcher";
 import { Button } from "@/shared/components/ui/button";
 import { Loader2, Delete, WifiOff, UserPlus, Printer, QrCode, XCircle } from "lucide-react";
@@ -95,6 +95,10 @@ import { errorMessage, isDbError } from "../services/rpcError";
 import { printLabels, renderQrSvg } from "../services/labelPrintService";
 import { passService, type KioskPassRow } from "../services/passService";
 import { QrScannerView } from "../components/QrScannerView";
+import { ConsentSheet } from "../components/ConsentSheet";
+import { consentService, type ScreenedChild } from "../services/consentService";
+import { childrenNeedingConsent, consentSignedAtKiosk } from "../utils/kioskConsent";
+import { useOrganization } from "@/shared/contexts/OrganizationContext";
 import { KioskPassPanel, type KioskPassCommit } from "../components/KioskPassPanel";
 import { decideKioskScan, type KioskPassDecision } from "../utils/kioskPassDecision";
 import { classifyScan } from "../utils/qrScanner";
@@ -197,6 +201,18 @@ export default function KioskPage() {
     decision: Extract<KioskPassDecision, { kind: "countdown" | "stop" }>;
   } | null>(null);
   const [passProblem, setPassProblem] = useState<PassProblem>("unknown");
+  /**
+   * The desk's consent sheet (11 Dec 2026). A child without a current form
+   * stops here BEFORE anything is checked in or printed; the parent signs,
+   * and only then does the check-in run. See utils/kioskConsent for who.
+   */
+  const { currentOrganization } = useOrganization();
+  const orgId = currentOrganization?.id ?? null;
+  const [consentFor, setConsentFor] = useState<ScreenedChild[]>([]);
+  /** What to run once the sheet is signed: the check-in that was asked for. */
+  const afterConsent = useRef<(() => Promise<void>) | null>(null);
+  /** Households that signed on this screen during this visit. */
+  const signedHere = useRef<string[]>([]);
 
   // Anything but the idle screen has a family on it — a phone number, a list
   // of children, or a pick-up code somebody is waiting to be given — and so
@@ -283,6 +299,9 @@ export default function KioskPage() {
     setPrintFailed(false);
     setDoneKind("checkin");
     setPass(null);
+    setConsentFor([]);
+    afterConsent.current = null;
+    signedHere.current = [];
     // Closing them UNMOUNTS them, which is what empties a half-typed form.
     setAddingVisitor(false);
     setReprinting(false);
@@ -484,6 +503,39 @@ export default function KioskPage() {
   }
 
   /**
+   * Before any check-in: does a child here still need the consent form?
+   * Returns true when the sheet has been opened, and the caller must stop;
+   * `then` runs once it is signed.
+   *
+   * FAILS OPEN, like the desk. If screening errors, the check-in goes ahead
+   * and the database's own consent gate decides — it refuses in block mode,
+   * and the parent sees its words.
+   */
+  async function consentFirst(childIds: string[], then: () => Promise<void>): Promise<boolean> {
+    if (!boot || !orgId) return false;
+    try {
+      const rows = await consentService.screenChildren(childIds, boot.kids_session_id);
+      const wanting = childrenNeedingConsent(rows, signedHere.current);
+      if (wanting.length === 0) return false;
+      afterConsent.current = then;
+      setConsentFor(wanting);
+      return true;
+    } catch (err) {
+      console.error("consent screening failed; checking in anyway", err);
+      return false;
+    }
+  }
+
+  /** The sheet was closed without signing: nothing was checked in. */
+  function consentNotSigned() {
+    setConsentFor([]);
+    afterConsent.current = null;
+    setError(S.consentNeeded);
+    // From the no-tap pass path there is no list to show the message under.
+    if (step === "pass" && !pass) setStep("idle");
+  }
+
+  /**
    * What every successful check-in does next, by phone number or by pass: the
    * done screen, then the labels. Returns false when every child was refused.
    */
@@ -520,7 +572,11 @@ export default function KioskPage() {
     setBusy(true);
     setError(null);
     try {
-      const rows = await passService.kioskScan(boot.kids_session_id, scanned.value, stationId);
+      // A missing consent form is signed on this screen, not a stop: see
+      // consentSignedAtKiosk.
+      const rows = consentSignedAtKiosk(
+        await passService.kioskScan(boot.kids_session_id, scanned.value, stationId),
+      );
       const decision = decideKioskScan(rows);
       if (decision.kind === "auto") {
         // Pre-checked on the phone, nothing needs a person: no taps.
@@ -551,6 +607,11 @@ export default function KioskPage() {
 
   async function commitPass(token: string, rows: KioskPassRow[], c: KioskPassCommit) {
     if (!boot) return;
+    setBusy(true);
+    setError(null);
+    const stop = await consentFirst([...new Set(c.childIds)], () => commitPass(token, rows, c));
+    setBusy(false);
+    if (stop) return;
     setBusy(true);
     setError(null);
     try {
@@ -591,6 +652,11 @@ export default function KioskPage() {
     if (!boot || selected.length === 0) return;
     setBusy(true);
     setError(null);
+    const stop = await consentFirst([...new Set(selected)], checkIn);
+    if (stop) {
+      setBusy(false);
+      return;
+    }
     try {
       // Belt and braces. The search returns one row per child now, but a
       // duplicate id reaching check_in_children means the batch violates
@@ -1051,6 +1117,35 @@ export default function KioskPage() {
             </Button>
           </div>
         </div>
+      )}
+
+      {/* The desk's consent sheet, required here: no "Not now", no
+          exception. Signing runs the check-in that was asked for; closing it
+          checks nobody in. */}
+      {consentFor.length > 0 && orgId && boot && (
+        <ConsentSheet
+          open={consentFor.length > 0}
+          onOpenChange={(v) => {
+            if (!v) consentNotSigned();
+          }}
+          organizationId={orgId}
+          kidsSessionId={boot.kids_session_id}
+          screened={consentFor}
+          canGrantException={false}
+          requireSignature
+          onResolved={(outcome) => {
+            const hh = consentFor[0]?.household_id;
+            const next = afterConsent.current;
+            setConsentFor([]);
+            afterConsent.current = null;
+            if (outcome !== "signed") {
+              consentNotSigned();
+              return;
+            }
+            if (hh) signedHere.current = [...signedHere.current, hh];
+            if (next) void next();
+          }}
+        />
       )}
 
       {step === "done" && code && (

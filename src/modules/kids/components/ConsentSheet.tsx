@@ -81,6 +81,12 @@ interface Props {
   onResolved: (outcome: "signed" | "set_aside") => void;
   /** Whether this volunteer may let a family through without signing. */
   canGrantException?: boolean;
+  /**
+   * The lobby kiosk (11 Dec 2026): a parent alone must sign before check-in,
+   * in warn mode too, so there is no "Not now". Closing the sheet is the
+   * caller's "not signed". Off by default: the desk is unchanged.
+   */
+  requireSignature?: boolean;
 }
 
 export function ConsentSheet({
@@ -92,6 +98,7 @@ export function ConsentSheet({
   shiftToken,
   onResolved,
   canGrantException = false,
+  requireSignature = false,
 }: Props) {
   const { toast } = useToast();
   const { data: doc, isLoading: docLoading } = useConsentDocument(
@@ -267,7 +274,7 @@ export function ConsentSheet({
             {doc?.title ?? "Parent / Guardian Consent"}
           </DialogTitle>
           <DialogDescription>
-            {enforcing
+            {enforcing || requireSignature
               ? "This form is needed before the children can go to a classroom. It takes about two minutes."
               : "We are asking every family to fill this in. It takes about two minutes, and check-in carries on either way."}
           </DialogDescription>
@@ -469,7 +476,7 @@ export function ConsentSheet({
             refused, and a volunteer who cannot find the "not now" button will
             learn to distrust the whole screen.
           */}
-          {!enforcing && (
+          {!enforcing && !requireSignature && (
             <Button
               variant="outline"
               onClick={() => onResolved("set_aside")}
