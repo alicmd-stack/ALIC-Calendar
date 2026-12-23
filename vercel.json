@@ -1,12 +1,71 @@
 {
-    "rewrites": [
-          { "source": "/inventory", "destination": "https://inventory-management-system-mauve-eta.vercel.app/inventory" },
-          { "source": "/inventory/:path*", "destination": "https://inventory-management-system-mauve-eta.vercel.app/inventory/:path*" },
-          { "source": "/admin", "destination": "https://inventory-management-system-mauve-eta.vercel.app/admin" },
-          { "source": "/admin/:path*", "destination": "https://inventory-management-system-mauve-eta.vercel.app/admin/:path*" },
-          { "source": "/api/inventory/:path*", "destination": "https://inventory-management-system-mauve-eta.vercel.app/api/inventory/:path*" },
-          { "source": "/api/admin/:path*", "destination": "https://inventory-management-system-mauve-eta.vercel.app/api/admin/:path*" },
-          { "source": "/_next/:path*", "destination": "https://inventory-management-system-mauve-eta.vercel.app/_next/:path*" },
-          { "source": "/(.*)", "destination": "/index.html" }
-    ]
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/church",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/church",
+      "destination": "/site/index.html"
+    },
+    {
+      "source": "/about",
+      "destination": "/site/about.html"
+    },
+    {
+      "source": "/locations",
+      "destination": "/site/locations.html"
+    },
+    {
+      "source": "/ministries",
+      "destination": "/site/ministries.html"
+    },
+    {
+      "source": "/mission",
+      "destination": "/site/mission.html"
+    },
+    {
+      "source": "/connect",
+      "destination": "/site/connect.html"
+    },
+    {
+      "source": "/give",
+      "destination": "/site/give.html"
+    },
+    {
+      "source": "/inventory",
+      "destination": "https://inventory-management-system-mauve-eta.vercel.app/inventory"
+    },
+    {
+      "source": "/inventory/:path*",
+      "destination": "https://inventory-management-system-mauve-eta.vercel.app/inventory/:path*"
+    },
+    {
+      "source": "/admin",
+      "destination": "https://inventory-management-system-mauve-eta.vercel.app/admin"
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "https://inventory-management-system-mauve-eta.vercel.app/admin/:path*"
+    },
+    {
+      "source": "/api/inventory/:path*",
+      "destination": "https://inventory-management-system-mauve-eta.vercel.app/api/inventory/:path*"
+    },
+    {
+      "source": "/api/admin/:path*",
+      "destination": "https://inventory-management-system-mauve-eta.vercel.app/api/admin/:path*"
+    },
+    {
+      "source": "/_next/:path*",
+      "destination": "https://inventory-management-system-mauve-eta.vercel.app/_next/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
 }
