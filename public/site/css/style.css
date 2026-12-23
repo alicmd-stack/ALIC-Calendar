@@ -444,3 +444,18 @@ a.ow-row:hover .go{color:var(--blue-bright)}
 .addr-box{border-left-color:#3a7bd5}.follow{border-left-color:#e08a1e}.svc-panel{border-left-color:#6366f1}
 .svc-panel .times li:nth-child(odd){background:#f7f8fa}
 .svc-panel .day::after{background:var(--line)}
+
+/* Mission impact numbers */
+.impact-hero{text-align:center;background:#fff;border:1px solid var(--line);border-radius:8px;padding:34px 20px 28px;margin-bottom:18px}
+.impact-hero b{display:block;font-family:var(--serif);font-weight:400;font-size:clamp(64px,10vw,112px);line-height:1;color:var(--blue)}
+.impact-hero span{display:block;margin-top:10px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.2em;font-size:12px;color:var(--text-dim)}
+.impact-sub{font-family:var(--serif);font-weight:400;font-size:clamp(28px,3.4vw,38px);margin:54px 0 18px}
+.impact-sub em{color:var(--blue)}
+.impact-card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:24px 26px}
+.impact-card .tag{margin-bottom:6px}
+.impact-card h4{font-family:var(--serif);font-weight:400;font-size:26px;margin:0 0 10px}
+.impact-line{display:grid;grid-template-columns:96px 1fr;gap:14px;align-items:baseline;padding:14px 0;border-top:1px solid var(--line)}
+.impact-line b{font-family:var(--serif);font-weight:400;font-size:40px;line-height:1;color:var(--blue)}
+.impact-line strong{display:block;font-size:15px}
+.impact-line p{margin:2px 0 0;color:var(--text-dim);font-size:14.5px}
+@media(max-width:640px){.impact-line{grid-template-columns:78px 1fr}.impact-line b{font-size:32px}}
