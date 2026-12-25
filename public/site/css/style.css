@@ -459,3 +459,6 @@ a.ow-row:hover .go{color:var(--blue-bright)}
 .impact-line strong{display:block;font-size:15px}
 .impact-line p{margin:2px 0 0;color:var(--text-dim);font-size:14.5px}
 @media(max-width:640px){.impact-line{grid-template-columns:78px 1fr}.impact-line b{font-size:32px}}
+.dark .impact-hero{background:var(--ink-2);border-color:var(--paper-hair)}
+.dark .impact-hero b{color:var(--blue-bright)}
+.dark .impact-hero span{color:var(--paper-dim)}
