@@ -462,3 +462,5 @@ a.ow-row:hover .go{color:var(--blue-bright)}
 .dark .impact-hero{background:var(--ink-2);border-color:var(--paper-hair)}
 .dark .impact-hero b{color:var(--blue-bright)}
 .dark .impact-hero span{color:var(--paper-dim)}
+
+.mission-form{max-width:760px}
